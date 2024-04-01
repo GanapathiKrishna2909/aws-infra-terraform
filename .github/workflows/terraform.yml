@@ -1,0 +1,318 @@
+# =============================================================================
+# GitHub Actions — Terraform CI/CD Pipeline
+#
+# Triggers:
+#   - Pull requests targeting `main` → plan only (no apply), comments PR
+#   - Push to `main` branch         → plan + apply to dev
+#   - Manual workflow_dispatch      → plan + apply to any environment
+#
+# Authentication:
+#   Uses GitHub Actions OIDC to assume an AWS IAM role — no long-lived keys.
+#   Required repository secrets:
+#     AWS_ACCOUNT_ID          — 12-digit account number
+#     DEV_DEPLOY_ROLE_ARN     — IAM role ARN for dev deployments
+#     PROD_DEPLOY_ROLE_ARN    — IAM role ARN for prod deployments
+#   Required repository variables (or update defaults below):
+#     AWS_REGION              — default: us-east-1
+#     TF_VERSION              — default: 1.7.0
+# =============================================================================
+
+name: Terraform CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'environments/**'
+      - 'modules/**'
+      - '.github/workflows/terraform.yml'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'environments/**'
+      - 'modules/**'
+
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
+      action:
+        description: 'Terraform action'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - apply
+
+# Cancel in-progress runs for the same ref (avoids concurrent state conflicts)
+concurrency:
+  group: terraform-${{ github.ref }}-${{ github.event.inputs.environment || 'dev' }}
+  cancel-in-progress: false   # don't cancel — let running applies finish
+
+env:
+  TF_VERSION: ${{ vars.TF_VERSION || '1.7.0' }}
+  AWS_REGION:  ${{ vars.AWS_REGION  || 'us-east-1' }}
+  TF_INPUT:    false
+  TF_IN_AUTOMATION: true
+
+# ─── Job: Lint & Validate ────────────────────────────────────────────────────
+jobs:
+  validate:
+    name: Lint & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+        working-directory: .
+
+      - name: Validate dev module
+        run: |
+          terraform init -backend=false
+          terraform validate
+        working-directory: environments/dev
+
+      - name: Validate prod module
+        run: |
+          terraform init -backend=false
+          terraform validate
+        working-directory: environments/prod
+
+      - name: Run tflint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+
+      - name: TFLint Init
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: TFLint Run
+        run: tflint --recursive
+
+# ─── Job: Security Scan ──────────────────────────────────────────────────────
+  security:
+    name: Security Scan (tfsec)
+    runs-on: ubuntu-latest
+    needs: validate
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run tfsec
+        uses: aquasecurity/tfsec-action@v1.0.3
+        with:
+          soft_fail: false
+          format: sarif
+          out: tfsec.sarif
+
+      - name: Upload SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: tfsec.sarif
+
+# ─── Job: Plan (PR) ──────────────────────────────────────────────────────────
+  plan-pr:
+    name: Plan (PR → ${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    needs: [validate, security]
+    if: github.event_name == 'pull_request'
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+
+    strategy:
+      matrix:
+        environment: [dev]   # only plan dev on PRs; prod apply requires manual trigger
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: true   # enables terraform output in GitHub Actions
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEV_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        id: init
+        run: terraform init -input=false
+        working-directory: environments/${{ matrix.environment }}
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          terraform plan \
+            -var-file="terraform.tfvars" \
+            -input=false \
+            -no-color \
+            -out=tfplan.binary 2>&1 | tee plan-output.txt
+          echo "exitcode=${PIPESTATUS[0]}" >> $GITHUB_OUTPUT
+        working-directory: environments/${{ matrix.environment }}
+        continue-on-error: true
+
+      - name: Post Plan Comment on PR
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const planOutput = fs.readFileSync('environments/${{ matrix.environment }}/plan-output.txt', 'utf8');
+            const truncated = planOutput.length > 60000 ? planOutput.slice(-60000) : planOutput;
+            const body = `## Terraform Plan — \`${{ matrix.environment }}\`
+            \`\`\`hcl
+            ${truncated}
+            \`\`\`
+            *Plan exit code: ${{ steps.plan.outputs.exitcode }}*`;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });
+
+      - name: Fail if plan errored
+        if: steps.plan.outputs.exitcode == '1'
+        run: exit 1
+
+# ─── Job: Deploy Dev (push to main) ──────────────────────────────────────────
+  deploy-dev:
+    name: Deploy → dev
+    runs-on: ubuntu-latest
+    needs: [validate, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: dev
+      url: ${{ steps.outputs.outputs.app_url }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEV_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+        working-directory: environments/dev
+
+      - name: Terraform Plan
+        run: |
+          terraform plan \
+            -var-file="terraform.tfvars" \
+            -input=false \
+            -out=tfplan.binary
+        working-directory: environments/dev
+
+      - name: Terraform Apply
+        run: terraform apply -input=false -auto-approve tfplan.binary
+        working-directory: environments/dev
+
+      - name: Capture Outputs
+        id: outputs
+        run: |
+          APP_URL=$(terraform output -raw app_url 2>/dev/null || echo "")
+          echo "app_url=${APP_URL}" >> $GITHUB_OUTPUT
+        working-directory: environments/dev
+
+      - name: Clean up plan file
+        if: always()
+        run: rm -f environments/dev/tfplan.binary
+
+# ─── Job: Deploy Prod (manual only) ──────────────────────────────────────────
+  deploy-prod:
+    name: Deploy → prod
+    runs-on: ubuntu-latest
+    needs: [validate, security]
+    if: |
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.environment == 'prod' &&
+      github.event.inputs.action == 'apply'
+    environment:
+      name: prod
+      url: ${{ steps.outputs.outputs.app_url }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+        working-directory: environments/prod
+
+      - name: Terraform Plan
+        run: |
+          terraform plan \
+            -var-file="terraform.tfvars" \
+            -input=false \
+            -out=tfplan.binary
+        working-directory: environments/prod
+
+      # GitHub Environments require a manual review gate — configure in
+      # Settings → Environments → prod → Required reviewers
+      - name: Terraform Apply
+        run: terraform apply -input=false -auto-approve tfplan.binary
+        working-directory: environments/prod
+
+      - name: Capture Outputs
+        id: outputs
+        run: |
+          APP_URL=$(terraform output -raw app_url 2>/dev/null || echo "")
+          echo "app_url=${APP_URL}" >> $GITHUB_OUTPUT
+        working-directory: environments/prod
+
+      - name: Clean up plan file
+        if: always()
+        run: rm -f environments/prod/tfplan.binary
