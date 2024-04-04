@@ -1,0 +1,19 @@
+# =============================================================================
+# Prod Environment - Terraform Backend Configuration
+# =============================================================================
+# Remote state is stored in a separate S3 bucket from dev — never share state
+# files between environments to prevent blast-radius from accidental applies.
+# =============================================================================
+
+terraform {
+  backend "s3" {
+    bucket         = "my-company-terraform-state-prod"
+    key            = "environments/prod/terraform.tfstate"
+    region         = "us-east-1"
+    encrypt        = true
+    dynamodb_table = "my-company-terraform-locks"
+
+    # KMS encryption recommended for prod state
+    # kms_key_id = "arn:aws:kms:us-east-1:123456789012:key/mrk-..."
+  }
+}
