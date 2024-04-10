@@ -1,0 +1,10 @@
+variable "name_prefix" { type = string }
+variable "aws_region" { type = string; default = "us-east-1" }
+variable "log_retention_days" { type = number; default = 30 }
+variable "alert_emails" { type = list(string); default = [] }
+variable "error_threshold" { type = number; default = 10 }
+variable "ecs_cluster_name" { type = string; default = "" }
+variable "ecs_service_name" { type = string; default = "" }
+variable "alb_arn_suffix" { type = string; default = "" }
+variable "rds_identifier" { type = string; default = "" }
+variable "tags" { type = map(string); default = {} }
