@@ -1,0 +1,6 @@
+variable "name_prefix" { type = string }
+variable "aws_region" { type = string; default = "us-east-1" }
+variable "cicd_trusted_arns" { type = list(string); default = [] }
+variable "cicd_external_id" { type = string; default = "cicd-deploy" }
+variable "developer_trusted_arns" { type = list(string); default = [] }
+variable "tags" { type = map(string); default = {} }
