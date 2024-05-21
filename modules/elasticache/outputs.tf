@@ -3,3 +3,5 @@ output "redis_reader_endpoint" { value = aws_elasticache_replication_group.main.
 output "redis_port" { value = aws_elasticache_replication_group.main.port }
 output "security_group_id" { value = aws_security_group.redis.id }
 output "replication_group_id" { value = aws_elasticache_replication_group.main.id }
+
+// Updated: 2024-05-21
