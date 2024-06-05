@@ -4,3 +4,5 @@ variable "cicd_trusted_arns" { type = list(string); default = [] }
 variable "cicd_external_id" { type = string; default = "cicd-deploy" }
 variable "developer_trusted_arns" { type = list(string); default = [] }
 variable "tags" { type = map(string); default = {} }
+
+// Updated: 2024-06-05
