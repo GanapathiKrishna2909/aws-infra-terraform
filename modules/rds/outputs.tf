@@ -7,3 +7,5 @@ output "security_group_id" { value = aws_security_group.rds.id }
 output "secret_arn" { value = aws_secretsmanager_secret.db_password.arn }
 
 // Updated: 2024-06-05
+
+// Updated: 2024-06-05
