@@ -116,3 +116,5 @@ terraform apply -input=false tfplan-destroy.binary
 
 rm -f tfplan-destroy.binary
 log_success "Environment '${ENVIRONMENT}' has been destroyed."
+
+// Updated: 2024-06-07
