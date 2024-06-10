@@ -32,3 +32,5 @@ output "internet_gateway_id" {
   description = "ID of the Internet Gateway"
   value       = aws_internet_gateway.main.id
 }
+
+// Updated: 2024-06-10
