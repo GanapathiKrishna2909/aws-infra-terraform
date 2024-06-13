@@ -8,3 +8,5 @@ variable "access_logs_bucket" { type = string; default = "" }
 variable "enable_deletion_protection" { type = bool; default = false }
 variable "alarm_sns_arns" { type = list(string); default = [] }
 variable "tags" { type = map(string); default = {} }
+
+// Updated: 2024-06-13
