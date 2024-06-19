@@ -125,3 +125,5 @@ for key, val in sorted(outputs.items()):
 # Clean up binary plan file (contains potential secrets in encoded form)
 rm -f "${PLAN_FILE}"
 log_info "Deploy log saved to: ${DEPLOY_LOG}"
+
+// Updated: 2024-06-19
