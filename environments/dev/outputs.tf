@@ -108,3 +108,5 @@ output "ci_deploy_role_arn" {
   description = "CI/CD deploy IAM role ARN — used by GitHub Actions"
   value       = module.iam.ci_deploy_role_arn
 }
+
+// Updated: 2024-06-28
