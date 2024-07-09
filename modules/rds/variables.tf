@@ -15,3 +15,5 @@ variable "environment" { type = string; default = "dev" }
 variable "kms_key_id" { type = string; default = null }
 variable "alarm_sns_arns" { type = list(string); default = [] }
 variable "tags" { type = map(string); default = {} }
+
+// Updated: 2024-07-09
