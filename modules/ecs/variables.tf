@@ -16,3 +16,5 @@ variable "enable_exec" { type = bool; default = false }
 variable "environment_variables" { type = map(string); default = {} }
 variable "secrets" { type = map(string); default = {} }
 variable "tags" { type = map(string); default = {} }
+
+// Updated: 2024-07-09
