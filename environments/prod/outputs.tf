@@ -105,3 +105,5 @@ output "ci_deploy_role_arn" {
   description = "CI/CD deploy IAM role ARN"
   value       = module.iam.ci_deploy_role_arn
 }
+
+// Updated: 2024-07-11
