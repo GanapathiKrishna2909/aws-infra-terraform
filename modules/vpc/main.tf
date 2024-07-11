@@ -212,3 +212,5 @@ resource "aws_iam_role_policy" "flow_logs" {
     }]
   })
 }
+
+// Updated: 2024-07-11
