@@ -51,3 +51,5 @@ output "ecs_task_execution_policy_arn" {
   description = "ARN of the custom ECS task execution policy"
   value       = aws_iam_policy.ecs_task_execution_custom.arn
 }
+
+// Updated: 2024-07-16
