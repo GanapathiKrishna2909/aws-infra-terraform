@@ -8,3 +8,5 @@ variable "ecs_service_name" { type = string; default = "" }
 variable "alb_arn_suffix" { type = string; default = "" }
 variable "rds_identifier" { type = string; default = "" }
 variable "tags" { type = map(string); default = {} }
+
+// Updated: 2024-07-30
