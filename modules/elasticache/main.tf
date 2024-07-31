@@ -119,3 +119,5 @@ resource "aws_cloudwatch_metric_alarm" "redis_cpu" {
 
   tags = var.tags
 }
+
+// Updated: 2024-07-31
