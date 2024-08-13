@@ -171,3 +171,5 @@ variable "extra_tags" {
   type        = map(string)
   default     = {}
 }
+
+// Updated: 2024-08-13
