@@ -9,3 +9,5 @@ output "security_group_id" { value = aws_security_group.ecs_tasks.id }
 output "log_group_name" { value = aws_cloudwatch_log_group.ecs.name }
 
 // Updated: 2024-07-30
+
+// Updated: 2024-09-02
