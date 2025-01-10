@@ -12,3 +12,5 @@ variable "alarm_sns_arns" { type = list(string); default = [] }
 variable "tags" { type = map(string); default = {} }
 
 // Updated: 2024-10-04
+
+// Updated: 2025-01-10
