@@ -112,3 +112,5 @@ log_info  "To apply this exact plan run:  ./scripts/deploy.sh ${ENVIRONMENT}"
 // Updated: 2025-11-11
 
 // Updated: 2026-01-05
+
+// Updated: 2026-01-19
