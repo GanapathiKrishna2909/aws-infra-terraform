@@ -25,3 +25,5 @@ output "log_group_name" { value = aws_cloudwatch_log_group.ecs.name }
 // Updated: 2026-01-02
 
 // Updated: 2026-01-22
+
+// Updated: 2026-02-02
