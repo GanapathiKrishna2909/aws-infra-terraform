@@ -140,3 +140,5 @@ log_success "Environment '${ENVIRONMENT}' has been destroyed."
 // Updated: 2025-08-27
 
 // Updated: 2026-01-05
+
+// Updated: 2026-02-10
